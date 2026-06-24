@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>어업관리단 출동 수당 계산기</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  font-family: Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #eaf3fb;
+  padding: 20px;
+}
+
+.app {
+  max-width: 820px;
+  margin: 0 auto;
+  background: white;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+}
+
+.hero {
+  height: 220px;
+  background:
+    linear-gradient(rgba(0, 45, 85, 0.75), rgba(0, 45, 85, 0.45)),
+    url("https://images.unsplash.com/photo-1569263979104-865ab7cd8d13?auto=format&fit=crop&w=1400&q=80");
+  background-size: cover;
+  background-position: center;
+  color: white;
+  display: flex;
+  align-items: flex-end;
+  padding: 28px;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: 30px;
+}
+
+.content {
+  padding: 24px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+label {
+  display: block;
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+input,
+select {
+  width: 100%;
+  padding: 12px;
+  margin-top: 6px;
+  border: 1px solid #ccc;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+button {
+  width: 100%;
+  margin-top: 22px;
+  padding: 15px;
+  border: none;
+  border-radius: 12px;
+  background: #005bac;
+  color: white;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #00468a;
+}
+
+.result {
+  margin-top: 22px;
+  padding: 18px;
+  background: #f8fafc;
+  border: 1px solid #dbe5ef;
+  border-radius: 14px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.row span {
+  color: #333;
+}
+
+.total {
+  border-top: 1px solid #ccc;
+  margin-top: 14px;
+  padding-top: 14px;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+.note {
+  margin-top: 14px;
+  font-size: 13px;
+  color: #666;
+  line-height: 1.6;
+}
+
+.badge {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #e8f1fb;
+  color: #005bac;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+@media (max-width: 650px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    height: 180px;
+    padding: 22px;
+  }
+
+  .hero h1 {
+    font-size: 24px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+  <div class="hero">
+    <div>
+      <h1>어업관리단 출동 수당 계산기</h1>
+      <div class="badge">현업직 출동 수당 계산용</div>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="grid">
+      <div>
+        <label>출항일</label>
+        <input type="date" id="startDate" onchange="autoSetSavedHours(); calculate();">
+      </div>
+
+      <div>
+        <label>출항시간</label>
+        <input type="time" id="startTime" value="10:00" onchange="calculate();">
+      </div>
+
+      <div>
+        <label>입항일</label>
+        <input type="date" id="endDate" onchange="autoSetSavedHours(); calculate();">
+      </div>
+
+      <div>
+        <label>입항시간</label>
+        <input type="time" id="endTime" value="15:00" onchange="calculate();">
+      </div>
+
+      <div>
+        <label>직급</label>
+        <select id="grade" onchange="calculate();">
+          <option value="5">5급</option>
+          <option value="6">6급</option>
+          <option value="7" selected>7급</option>
+          <option value="8">8급</option>
+          <option value="9">9급</option>
+        </select>
+      </div>
+
+      <div>
+        <label>시간외 저축 시간</label>
+        <input type="number" id="savedHours" min="0" step="0.5" onchange="calculate();">
+      </div>
+    </div>
+
+    <button onclick="calculate()">계산하기</button>
+
+    <div class="result" id="result"></div>
+
+    <div class="note">
+      평일 정규근무 09:00~12:00, 13:00~18:00은 시간외 수당에서 제외합니다.<br>
+      평일 점심시간 12:00~13:00은 시간외 수당에 포함합니다.<br>
+      평일 18:00~익일 09:00, 토요일, 일요일은 시간외 수당에 포함합니다.<br>
+      야간수당은 매일 22:00~익일 06:00 기준으로 별도 계산합니다.<br>
+      대체휴무는 출동 기간에 포함된 토요일 개수만큼 계산합니다.<br>
+      시간외 저축은 기본적으로 출동일수 × 1시간으로 자동 입력됩니다.
+    </div>
+  </div>
+</div>
+
+<script>
+const RATES = {
+  5: { overtime: 16677, night: Math.round(16677 / 3) },
+  6: { overtime: 14237, night: Math.round(14237 / 3) },
+  7: { overtime: 12368, night: Math.round(12368 / 3) },
+  8: { overtime: 11163, night: Math.round(11163 / 3) },
+  9: { overtime: 10030, night: Math.round(10030 / 3) }
+};
+
+function formatDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function setDefaultDates() {
+  const start = new Date();
+  const end = new Date(start);
+
+  end.setDate(start.getDate() + 7);
+
+  document.getElementById("startDate").value = formatDate(start);
+  document.getElementById("endDate").value = formatDate(end);
+
+  autoSetSavedHours();
+  calculate();
+}
+
+function getDateTime(dateId, timeId) {
+  const date = document.getElementById(dateId).value;
+  const time = document.getElementById(timeId).value;
+
+  return new Date(`${date}T${time}`);
+}
+
+function getDispatchDays(start, end) {
+  const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+
+  return Math.floor((endDay - startDay) / 86400000) + 1;
+}
+
+function autoSetSavedHours() {
+  const start = getDateTime("startDate", "startTime");
+  const end = getDateTime("endDate", "endTime");
+
+  if (!isNaN(start) && !isNaN(end) && end > start) {
+    document.getElementById("savedHours").value = getDispatchDays(start, end);
+  }
+}
+
+function countSaturdays(start, end) {
+  let count = 0;
+  const current = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const last = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+
+  while (current <= last) {
+    if (current.getDay() === 6) count++;
+    current.setDate(current.getDate() + 1);
+  }
+
+  return count;
+}
+
+function isOvertimeTime(date) {
+  const day = date.getDay();
+  const hour = date.getHours() + date.getMinutes() / 60;
+
+  const isWeekend = day === 0 || day === 6;
+  const isWeekday = day >= 1 && day <= 5;
+
+  if (isWeekend) return true;
+
+  if (isWeekday) {
+    if (hour >= 12 && hour < 13) return true;
+    if (hour >= 18 || hour < 9) return true;
+  }
+
+  return false;
+}
+
+function isNightTime(date) {
+  const hour = date.getHours() + date.getMinutes() / 60;
+  return hour >= 22 || hour < 6;
+}
+
+function calculateHours(start, end) {
+  let overtime = 0;
+  let night = 0;
+  let current = new Date(start);
+
+  while (current < end) {
+    const next = new Date(current);
+    next.setMinutes(next.getMinutes() + 30);
+
+    const blockEnd = next > end ? end : next;
+    const hours = (blockEnd - current) / 3600000;
+
+    if (isOvertimeTime(current)) overtime += hours;
+    if (isNightTime(current)) night += hours;
+
+    current = next;
+  }
+
+  return {
+    overtime: Math.round(overtime * 10) / 10,
+    night: Math.round(night * 10) / 10
+  };
+}
+
+function calculate() {
+  const start = getDateTime("startDate", "startTime");
+  const end = getDateTime("endDate", "endTime");
+  const result = document.getElementById("result");
+
+  if (isNaN(start) || isNaN(end)) {
+    result.innerHTML = "출항일과 입항일을 모두 입력하세요.";
+    return;
+  }
+
+  if (end <= start) {
+    result.innerHTML = "입항일시는 출항일시보다 늦어야 합니다.";
+    return;
+  }
+
+  const grade = document.getElementById("grade").value;
+  const savedHours = Number(document.getElementById("savedHours").value || 0);
+
+  const dispatchDays = getDispatchDays(start, end);
+  const totalHours = Math.round(((end - start) / 3600000) * 10) / 10;
+  const holidays = countSaturdays(start, end);
+  const hours = calculateHours(start, end);
+
+  const paidOvertime = Math.max(0, Math.round((hours.overtime - savedHours) * 10) / 10);
+
+  const overtimeRate = RATES[grade].overtime;
+  const nightRate = RATES[grade].night;
+
+  const overtimePay = Math.round(paidOvertime * overtimeRate);
+  const nightPay = Math.round(hours.night * nightRate);
+  const totalPay = overtimePay + nightPay;
+
+  result.innerHTML = `
+    <div class="row"><span>직급</span><strong>${grade}급</strong></div>
+    <div class="row"><span>출동 기간</span><strong>${dispatchDays}일</strong></div>
+    <div class="row"><span>전체 출동시간</span><strong>${totalHours}시간</strong></div>
+    <div class="row"><span>시간외 산정시간</span><strong>${hours.overtime}시간</strong></div>
+    <div class="row"><span>저축 시간외</span><strong>${savedHours}시간</strong></div>
+    <div class="row"><span>지급 시간외</span><strong>${paidOvertime}시간</strong></div>
+    <div class="row"><span>야간 근무</span><strong>${hours.night}시간</strong></div>
+    <div class="row"><span>대체휴무</span><strong>${holidays}일</strong></div>
+    <div class="row"><span>시간외 단가</span><strong>${overtimeRate.toLocaleString()}원</strong></div>
+    <div class="row"><span>야간 단가</span><strong>${nightRate.toLocaleString()}원</strong></div>
+    <div class="row"><span>시간외 수당</span><strong>${overtimePay.toLocaleString()}원</strong></div>
+    <div class="row"><span>야간 수당</span><strong>${nightPay.toLocaleString()}원</strong></div>
+    <div class="row total"><span>총 예상 수당</span><strong>${totalPay.toLocaleString()}원</strong></div>
+  `;
+}
+
+setDefaultDates();
+</script>
+
+</body>
+</html>
